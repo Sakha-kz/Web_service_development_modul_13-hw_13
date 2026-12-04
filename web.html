@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Университетская библиотека</title><style>
+*{box-sizing:border-box}body{margin:0;background:#edf3f7;color:#183342;font:15px/1.5 system-ui}header{background:#123142;color:white;padding:22px max(20px,calc((100vw - 1150px)/2));border-bottom:4px solid #2abd9f}h1{margin:4px 0}main{max-width:1190px;margin:auto;padding:20px}section{background:white;border:1px solid #d1e0e8;border-radius:14px;padding:18px;margin-bottom:16px}h2{font-size:20px;margin:0 0 12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}button,input,select,textarea{font:inherit;padding:9px;border:1px solid #adc0cb;border-radius:8px;background:white;color:inherit}button{cursor:pointer}button:hover{background:#dcf4ed}button[type=submit]{background:#007766;color:white}button:disabled{opacity:.55}form{display:grid;gap:8px}textarea{min-height:120px;width:100%;font-family:Consolas,monospace}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:9px;border-bottom:1px solid #dbe7ed}th{background:#eef5f8}pre{background:#123142;color:#d4fff1;border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto}@media(max-width:740px){.grid{grid-template-columns:1fr}}
+</style><body>
+<header><small>CSE5032 · Модуль 13 · PostgreSQL</small><h1>Университетская библиотека</h1></header>
+<main><section><h2>Данные из PostgreSQL</h2><div id="views" class="tools"></div><p id="count" role="status">Загрузка…</p><div id="table" class="scroll"></div></section>
+<div class="grid"><section><h2>Запрос к API</h2><form id="form"><select id="action" aria-label="Действие"></select><input id="url" aria-label="Путь запроса" required><label for="body">Тело запроса JSON</label><textarea id="body" spellcheck="false"></textarea><button id="send" type="submit">Отправить</button></form></section>
+<section><h2>Ответ API</h2><p id="status" role="status"></p><pre id="out" tabindex="0">—</pre></section></div></main>
+<script>
+const config = {"views":[["Книги","/books"],["Читатели","/readers"],["Активные выдачи","/loans/active"],["Статистика","/statistics"]],"actions":[["Список","GET","/books"],["Найти по ID","GET","/books/1"],["Добавить","POST","/books",{"title":"Go in Practice","author":"Matt Butcher","year":2016}],["Изменить по ID","PUT","/books/1",{"title":"Go in Practice","author":"Matt Butcher","year":2017}],["Удалить по ID","DELETE","/books/1"],["Проверить отсутствующий ID","GET","/books/999"],["Читатели","GET","/readers"],["Регистрация читателя","POST","/readers",{"FullName":"Сергей Орлов","Email":"sergey@example.com"}],["Выдать книгу","POST","/loans",{"BookID":1,"ReaderID":1}],["Активные выдачи","GET","/loans/active"],["Вернуть книгу","PUT","/loans/1/return"],["Статистика","GET","/statistics"]],"paths":["/books","/readers","/loans","/statistics"]};
+const $ = id => document.getElementById(id);
+let view = config.views[0][1];
+let busy = false;
+function cell(row, tag, value) {
+    const node = document.createElement(tag);
+    node.textContent = typeof value === 'boolean' ? (value ? 'Да' : 'Нет') : value ?? '—';
+    row.append(node);
+}
+function table(data) {
+    const items = Array.isArray(data) ? data : [data];
+    $('table').replaceChildren();
+    $('count').textContent = items.length ? 'Записей: '+items.length : 'Записей нет';
+    if (!items.length) return;
+    const keys = Object.keys(items[0]);
+    const grid = document.createElement('table');
+    const header = grid.createTHead().insertRow();
+    keys.forEach(key => cell(header,'th',key));
+    const body = grid.createTBody();
+    for (const item of items) {
+        const row = body.insertRow();
+        keys.forEach(key => cell(row,'td',item[key]));
+    }
+    $('table').append(grid);
+}
+async function run(method,path,body) {
+    if (busy) return;
+    busy = true;
+    $('send').disabled = true;
+    $('status').textContent = method+' '+path+' · отправка';
+    $('out').textContent = '—';
+    try {
+        const options = {method};
+        if (body !== undefined) {
+            options.body = body;
+            options.headers = {'Content-Type':'application/json'};
+        }
+        const response = await fetch(path,options);
+        const raw = await response.text();
+        const data = response.headers.get('content-type')?.includes('application/json') ? JSON.parse(raw) : raw;
+        $('status').textContent = method+' '+path+' → '+response.status+' '+response.statusText;
+        $('out').textContent = raw ? (typeof data==='string' ? data : JSON.stringify(data,null,2)) : 'Нет тела ответа';
+        if (!response.ok) return;
+        if (method==='GET') {
+            if (Array.isArray(data)) view=path;
+            table(data);
+        } else {
+            const snapshot = await fetch(view);
+            if (!snapshot.ok) throw new Error('Не удалось обновить таблицу');
+            table(await snapshot.json());
+        }
+    } catch (error) {
+        $('status').textContent += ' · '+error.message;
+        if (!$('table').childElementCount) $('count').textContent='Данные недоступны';
+    } finally {
+        busy=false;
+        $('send').disabled=false;
+    }
+}
+for (const [label,path] of config.views) {
+    const button=document.createElement('button');
+    button.textContent=label;
+    button.onclick=()=>run('GET',path);
+    $('views').append(button);
+}
+const action=()=>config.actions[Number($('action').value)];
+function preset() {
+    const [,method,path,body]=action();
+    $('url').value=path;
+    $('body').value=body ? JSON.stringify(body,null,2) : '';
+    $('body').disabled=!body;
+    $('send').textContent='Отправить '+method;
+}
+config.actions.forEach(([label],i)=>$('action').add(new Option(label,i)));
+$('action').onchange=preset;
+$('form').onsubmit=event=>{
+    event.preventDefault();
+    const [,method,, example]=action();
+    const path=$('url').value.trim();
+    let url;
+    try { url=new URL(path,location.origin); } catch { $('status').textContent='Некорректный маршрут';return; }
+    if (!path.startsWith('/') || url.origin!==location.origin || !config.paths.some(base=>url.pathname===base || url.pathname.startsWith(base+'/'))) {
+        $('status').textContent='Укажите маршрут этого API';
+        return;
+    }
+    const body=example ? $('body').value : undefined;
+    if (example) {
+        try { JSON.parse(body); } catch { $('status').textContent='Исправьте синтаксис JSON';return; }
+    }
+    if (method==='DELETE' && !confirm('Удалить запись по адресу '+url.pathname+'?')) return;
+    run(method,path,body);
+};
+preset();
+run('GET',view);
+</script></body></html>

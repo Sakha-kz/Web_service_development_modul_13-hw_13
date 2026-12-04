@@ -1,0 +1,61 @@
+### Список
+GET http://localhost:8083/books
+
+### Найти по ID
+GET http://localhost:8083/books/1
+
+### Добавить
+POST http://localhost:8083/books
+Content-Type: application/json
+
+{
+  "title": "Go in Practice",
+  "author": "Matt Butcher",
+  "year": 2016
+}
+
+### Изменить по ID
+PUT http://localhost:8083/books/1
+Content-Type: application/json
+
+{
+  "title": "Go in Practice",
+  "author": "Matt Butcher",
+  "year": 2017
+}
+
+### Удалить по ID
+DELETE http://localhost:8083/books/1
+
+### Проверить отсутствующий ID
+GET http://localhost:8083/books/999
+
+### Читатели
+GET http://localhost:8083/readers
+
+### Регистрация читателя
+POST http://localhost:8083/readers
+Content-Type: application/json
+
+{
+  "FullName": "Сергей Орлов",
+  "Email": "sergey@example.com"
+}
+
+### Выдать книгу
+POST http://localhost:8083/loans
+Content-Type: application/json
+
+{
+  "BookID": 1,
+  "ReaderID": 1
+}
+
+### Активные выдачи
+GET http://localhost:8083/loans/active
+
+### Вернуть книгу
+PUT http://localhost:8083/loans/1/return
+
+### Статистика
+GET http://localhost:8083/statistics
